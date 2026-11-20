@@ -37,7 +37,6 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
     protected $expected_deprecated = array();
     protected $caught_deprecated = array();
     protected $expected_doing_it_wrong = array();
-    /** @var non-empty-string[] */
     protected $caught_doing_it_wrong = array();
     protected static $hooks_saved = array();
     protected static $ignore_files;
@@ -69,8 +68,6 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
     }
     /**
      * Runs the routine before setting up all tests.
-     *
-     * @global wpdb $wpdb WordPress database abstraction object.
      */
     public static function set_up_before_class()
     {
@@ -83,28 +80,12 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
     }
     /**
      * Runs the routine before each test is executed.
-     *
-     * @global WP_Rewrite $wp_rewrite WordPress rewrite rules object.
      */
     public function set_up()
     {
     }
     /**
-     * Sets the bcrypt cost option for password hashing during tests.
-     *
-     * @param array  $options   The options for password hashing.
-     * @param string $algorithm The algorithm to use for hashing.
-     */
-    public function wp_hash_password_options(array $options, string $algorithm): array
-    {
-    }
-    /**
      * After a test method runs, resets any state in WordPress the test method might have changed.
-     *
-     * @global wpdb     $wpdb         WordPress database abstraction object.
-     * @global WP_Query $wp_the_query Main WordPress query object.
-     * @global WP_Query $wp_query     WordPress query object.
-     * @global WP       $wp           WordPress environment object.
      */
     public function tear_down()
     {
@@ -192,10 +173,10 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
      * Stores $wp_filter, $wp_actions, $wp_filters, and $wp_current_filter
      * on a class variable so they can be restored on tear_down() using _restore_hooks().
      *
-     * @global array $wp_filter         All of the filters and actions.
-     * @global array $wp_actions        The number of times each action was triggered.
-     * @global array $wp_filters        The number of times each filter was triggered.
-     * @global array $wp_current_filter The list of current filters with the current one last.
+     * @global array $wp_filter
+     * @global array $wp_actions
+     * @global array $wp_filters
+     * @global array $wp_current_filter
      */
     protected function _backup_hooks()
     {
@@ -204,18 +185,16 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
      * Restores the hook-related globals to their state at set_up()
      * so that future tests aren't affected by hooks set during this last test.
      *
-     * @global array $wp_filter         All of the filters and actions.
-     * @global array $wp_actions        The number of times each action was triggered.
-     * @global array $wp_filters        The number of times each filter was triggered.
-     * @global array $wp_current_filter The list of current filters with the current one last.
+     * @global array $wp_filter
+     * @global array $wp_actions
+     * @global array $wp_filters
+     * @global array $wp_current_filter
      */
     protected function _restore_hooks()
     {
     }
     /**
      * Flushes the WordPress object cache.
-     *
-     * @global WP_Object_Cache $wp_object_cache WordPress Object Cache object.
      */
     public static function flush_cache()
     {
@@ -225,15 +204,13 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
      *
      * @since 5.1.0
      *
-     * @global array $wp_meta_keys Global registry for meta keys.
+     * @global array $wp_meta_keys
      */
     public function unregister_all_meta_keys()
     {
     }
     /**
      * Starts a database transaction.
-     *
-     * @global wpdb $wpdb WordPress database abstraction object.
      */
     public function start_transaction()
     {
@@ -242,8 +219,6 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
      * Commits the queries in a transaction.
      *
      * @since 4.1.0
-     *
-     * @global wpdb $wpdb WordPress database abstraction object.
      */
     public static function commit_transaction()
     {
@@ -408,8 +383,6 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
      *
      * @param mixed  $actual  The value to check.
      * @param string $message Optional. Message to display when the assertion fails.
-     *
-     * @phpstan-assert IXR_Error $actual
      */
     public function assertIXRError($actual, $message = '')
     {
@@ -419,8 +392,6 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
      *
      * @param mixed  $actual  The value to check.
      * @param string $message Optional. Message to display when the assertion fails.
-     *
-     * @phpstan-assert !IXR_Error $actual
      */
     public function assertNotIXRError($actual, $message = '')
     {
@@ -544,31 +515,6 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
     {
     }
     /**
-     * Assert that two text strings representing file paths are the same, while ignoring
-     * OS-specific differences in the directory separators.
-     *
-     * This allows for tests to be compatible for running on both *nix based as well as Windows OS.
-     *
-     * @since 6.7.0
-     *
-     * @param string $path_a File or directory path.
-     * @param string $path_b File or directory path.
-     */
-    public function assertSamePathIgnoringDirectorySeparators($path_a, $path_b)
-    {
-    }
-    /**
-     * Normalize directory separators in a file path to be a forward slash.
-     *
-     * @since 6.7.0
-     *
-     * @param string $path File or directory path.
-     * @return string The normalized file or directory path.
-     */
-    public function normalizeDirectorySeparatorsInPath($path)
-    {
-    }
-    /**
      * Checks each of the WP_Query is_* functions/properties against expected boolean value.
      *
      * Any properties that are listed by name as parameters will be expected to be true; all others are
@@ -580,33 +526,9 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
      * @since 5.3.0 Formalized the existing `...$prop` parameter by adding it
      *              to the function signature.
      *
-     * @global WP_Query $wp_query WordPress Query object.
-     *
      * @param string ...$prop Any number of WP_Query properties that are expected to be true for the current request.
      */
     public function assertQueryTrue(...$prop)
-    {
-    }
-    /**
-     * Check HTML markup (including blocks) for semantic equivalence.
-     *
-     * Given two markup strings, assert that they translate to the same semantic HTML tree,
-     * normalizing tag names, attribute names, and attribute order. Furthermore, attributes
-     * and class names are sorted and deduplicated, and whitespace in style attributes
-     * is normalized. Finally, block delimiter comments are recognized and normalized,
-     * applying the same principles.
-     *
-     * @since 6.9.0
-     *
-     * @param string      $expected         The expected HTML.
-     * @param string      $actual           The actual HTML.
-     * @param string|null $fragment_context Optional. The fragment context, for example "<td>" expected HTML
-     *                                      must occur within "<table><tr>" fragment context. Default "<body>".
-     *                                      Only "<body>" or `null` are supported at this time.
-     *                                      Set to `null` to parse a full HTML document.
-     * @param string|null $message          Optional. The assertion error message.
-     */
-    public function assertEqualHTML(string $expected, string $actual, ?string $fragment_context = '<body>', $message = 'HTML markup was not equivalent.'): void
     {
     }
     /**
@@ -774,7 +696,7 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
      * @since 4.0.0
      *
      * @param string $dir Path to the directory to scan.
-     * @return string[] List of file paths.
+     * @return array List of file paths.
      */
     public function files_in_dir($dir)
     {
@@ -784,7 +706,7 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
      *
      * @since 4.0.0
      *
-     * @return string[] List of file paths.
+     * @return array List of file paths.
      */
     public function scan_user_uploads()
     {
@@ -842,7 +764,7 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
      *
      * @since 4.4.0
      *
-     * @global WP_Rewrite $wp_rewrite WordPress rewrite rules object.
+     * @global WP_Rewrite $wp_rewrite
      *
      * @param string $structure Optional. Permalink structure to set. Default empty.
      */
@@ -879,92 +801,12 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
     /**
      * Touches the given file and its directory if it doesn't already exist.
      *
-     * This can be used to ensure a file that is implicitly relied on in a test exists
+     * This can be used to ensure a file that is implictly relied on in a test exists
      * without it having to be built.
      *
      * @param string $file The file name.
      */
     public static function touch($file)
-    {
-    }
-    /**
-     * Wrapper for `wp_safe_remote_request()` that retries on error and skips the test on timeout.
-     *
-     * @param string $url  URL to retrieve.
-     * @param array  $args Optional. Request arguments. Default empty array.
-     * @return array|WP_Error The response or WP_Error on failure.
-     */
-    protected function wp_safe_remote_request($url, $args = array())
-    {
-    }
-    /**
-     * Wrapper for `wp_safe_remote_get()` that retries on error and skips the test on timeout.
-     *
-     * @param string $url  URL to retrieve.
-     * @param array  $args Optional. Request arguments. Default empty array.
-     * @return array|WP_Error The response or WP_Error on failure.
-     */
-    protected function wp_safe_remote_get($url, $args = array())
-    {
-    }
-    /**
-     * Wrapper for `wp_safe_remote_post()` that retries on error and skips the test on timeout.
-     *
-     * @param string $url  URL to retrieve.
-     * @param array  $args Optional. Request arguments. Default empty array.
-     * @return array|WP_Error The response or WP_Error on failure.
-     */
-    protected function wp_safe_remote_post($url, $args = array())
-    {
-    }
-    /**
-     * Wrapper for `wp_safe_remote_head()` that retries on error and skips the test on timeout.
-     *
-     * @param string $url  URL to retrieve.
-     * @param array  $args Optional. Request arguments. Default empty array.
-     * @return array|WP_Error The response or WP_Error on failure.
-     */
-    protected function wp_safe_remote_head($url, $args = array())
-    {
-    }
-    /**
-     * Wrapper for `wp_remote_request()` that retries on error and skips the test on timeout.
-     *
-     * @param string $url  URL to retrieve.
-     * @param array  $args Optional. Request arguments. Default empty array.
-     * @return array|WP_Error The response or WP_Error on failure.
-     */
-    protected function wp_remote_request($url, $args = array())
-    {
-    }
-    /**
-     * Wrapper for `wp_remote_get()` that retries on error and skips the test on timeout.
-     *
-     * @param string $url  URL to retrieve.
-     * @param array  $args Optional. Request arguments. Default empty array.
-     * @return array|WP_Error The response or WP_Error on failure.
-     */
-    protected function wp_remote_get($url, $args = array())
-    {
-    }
-    /**
-     * Wrapper for `wp_remote_post()` that retries on error and skips the test on timeout.
-     *
-     * @param string $url  URL to retrieve.
-     * @param array  $args Optional. Request arguments. Default empty array.
-     * @return array|WP_Error The response or WP_Error on failure.
-     */
-    protected function wp_remote_post($url, $args = array())
-    {
-    }
-    /**
-     * Wrapper for `wp_remote_head()` that retries on error and skips the test on timeout.
-     *
-     * @param string $url  URL to retrieve.
-     * @param array  $args Optional. Request arguments. Default empty array.
-     * @return array|WP_Error The response or WP_Error on failure.
-     */
-    protected function wp_remote_head($url, $args = array())
     {
     }
 }
@@ -1040,33 +882,6 @@ class JsonSerializable_Object implements \JsonSerializable
     }
 }
 /**
- * Test custom ability class that extends WP_Ability.
- *
- * This class overrides do_execute() and check_permissions() directly,
- * allowing registration without execute_callback or permission_callback.
- */
-class Tests_Custom_Ability_Class extends \WP_Ability
-{
-    /**
-     * Custom execute implementation that multiplies instead of adds.
-     *
-     * @param mixed $input The input data.
-     * @return int The result of multiplying a and b.
-     */
-    protected function do_execute($input = \null)
-    {
-    }
-    /**
-     * Custom permission check that always returns true.
-     *
-     * @param mixed $input The input data.
-     * @return bool Always true.
-     */
-    public function check_permissions($input = \null)
-    {
-    }
-}
-/**
  * WP_Fake_Block_Type for testing
  *
  * @package WordPress
@@ -1088,42 +903,6 @@ class WP_Fake_Block_Type extends \WP_Block_Type
      * @return string Rendered block HTML.
      */
     public function render($attributes = array(), $content = '')
-    {
-    }
-}
-/**
- * WP_Fake_Hasher for testing
- *
- * @package WordPress
- * @since 6.8.0
- */
-/**
- * Test class.
- *
- * @since 6.8.0
- */
-class WP_Fake_Hasher
-{
-    public function __construct()
-    {
-    }
-    /**
-     * Hashes a password.
-     *
-     * @param string $password Password to hash.
-     * @return string Hashed password.
-     */
-    public function HashPassword(string $password)
-    {
-    }
-    /**
-     * Checks the password hash.
-     *
-     * @param string $password Password to check.
-     * @param string $hash     Hash to check against.
-     * @return bool Whether the password hash is valid.
-     */
-    public function CheckPassword(string $password, string $hash)
     {
     }
 }
@@ -1258,7 +1037,7 @@ class WP_Sitemaps_Large_Test_Provider extends \WP_Sitemaps_Provider
     /**
      * WP_Sitemaps_Large_Test_Provider constructor.
      *
-     * @param int $num_entries Optional. Number of entries in the sitemap.
+     * @param int $num_entries Optional. Number of entries in in the sitemap.
      */
     public function __construct($num_entries = 50001)
     {
@@ -1437,11 +1216,6 @@ class WP_Test_Stream
      * Creates a directory.
      *
      * @see streamWrapper::mkdir
-     *
-     * @param string $path    Directory which should be created.
-     * @param int    $mode    The value passed to mkdir().
-     * @param int    $options A bitwise mask of values, such as STREAM_MKDIR_RECURSIVE.
-     * @return bool True on success, false on failure.
      */
     public function mkdir($path, $mode, $options)
     {
@@ -1649,7 +1423,7 @@ abstract class WP_UnitTest_Factory_For_Thing
      * @param array|null  $callbacks              Optional. Array with callbacks to apply on the fields.
      *                                            Default null.
      *
-     * @return array|WP_Error Combined array on success. WP_Error when default value is incorrect.
+     * @return array|WP_Error Combined array on success. WP_Error when default value is incorrent.
      */
     public function generate_args($args = array(), $generation_definitions = \null, &$callbacks = \null)
     {
@@ -1780,13 +1554,12 @@ class WP_UnitTest_Factory_For_Attachment extends \WP_UnitTest_Factory_For_Post
     {
     }
     /**
-     * Saves a file as an attachment.
+     * Saves an attachment.
      *
      * @since 4.4.0
      * @since 6.2.0 Returns a WP_Error object on failure.
      *
-     * @param string $file           Full path to the file to create an attachment object for.
-     *                               The name of the file will be used as the attachment name.
+     * @param string $file           The file name to create attachment object for.
      * @param int    $parent_post_id ID of the post to attach the file to.
      *
      * @return int|WP_Error The attachment ID on success, WP_Error object on failure.
@@ -2427,12 +2200,7 @@ class Mock_Invokable
     {
     }
 }
-/**
- * Test class extending WP_PHPMailer.
- *
- * @since 4.5.0
- */
-class MockPHPMailer extends \WP_PHPMailer
+class MockPHPMailer extends \PHPMailer\PHPMailer\PHPMailer
 {
     public $mock_sent = array();
     public function preSend()
@@ -2514,7 +2282,7 @@ class Spy_REST_Server extends \WP_REST_Server
     /**
      * Stores last set status.
      *
-     * @param int $status HTTP status.
+     * @param int $code HTTP status.
      */
     public function set_status($status)
     {
@@ -2599,7 +2367,7 @@ abstract class WP_Ajax_UnitTestCase extends \WP_UnitTestCase
     /**
      * Sets up the test fixture.
      *
-     * Overrides wp_die(), pretends to be Ajax, and suppresses warnings.
+     * Overrides wp_die(), pretends to be Ajax, and suppresses E_WARNINGs.
      */
     public function set_up()
     {
@@ -2744,18 +2512,7 @@ abstract class WP_Canonical_UnitTestCase extends \WP_UnitTestCase
 }
 abstract class WP_Test_REST_TestCase extends \WP_UnitTestCase
 {
-    /**
-     * Asserts that the REST API response has the specified error.
-     *
-     * @since 4.4.0
-     * @since 6.6.0 Added the `$message` parameter.
-     *
-     * @param string|int                $code     Expected error code.
-     * @param WP_REST_Response|WP_Error $response REST API response.
-     * @param int                       $status   Optional. Status code.
-     * @param string                    $message  Optional. Message to display when the assertion fails.
-     */
-    protected function assertErrorResponse($code, $response, $status = \null, $message = '')
+    protected function assertErrorResponse($code, $response, $status = \null)
     {
     }
 }
@@ -2917,7 +2674,7 @@ class TracTickets
     {
     }
 }
-/**
+/*
  * Helper class for testing code that involves actions and filters.
  *
  * Typical use:
@@ -2926,31 +2683,15 @@ class TracTickets
  *     add_action( 'foo', array( &$ma, 'action' ) );
  *
  * @since UT (3.7.0)
- *
- * @phpstan-type Hook_Event array{
- *     action?: non-empty-string,
- *     filter?: non-empty-string,
- *     hook_name: string|false,
- *     tag: string|false,
- *     args: list<mixed>,
- * }
  */
 class MockAction
 {
-    /**
-     * @var list<Hook_Event>
-     */
     public $events;
-    /**
-     * @var bool
-     */
     public $debug;
     /**
      * PHP5 constructor.
      *
      * @since UT (3.7.0)
-     *
-     * @param bool|int $debug
      */
     public function __construct($debug = 0)
     {
@@ -2958,109 +2699,75 @@ class MockAction
     /**
      * @since UT (3.7.0)
      */
-    public function reset(): void
+    public function reset()
     {
     }
     /**
      * @since UT (3.7.0)
-     *
-     * @global array<non-empty-string, non-negative-int> $wp_actions
-     * @return string|false
      */
     public function current_filter()
     {
     }
     /**
      * @since UT (3.7.0)
-     *
-     * @template T
-     * @param T $arg
-     * @return T
      */
     public function action($arg)
     {
     }
     /**
      * @since UT (3.7.0)
-     *
-     * @template T
-     * @param T $arg
-     * @return T
      */
     public function action2($arg)
     {
     }
     /**
      * @since UT (3.7.0)
-     *
-     * @template T
-     * @param T $arg
-     * @return T
      */
     public function filter($arg)
     {
     }
     /**
      * @since UT (3.7.0)
-     *
-     * @template T
-     * @param T $arg
-     * @return T
      */
     public function filter2($arg)
     {
     }
     /**
      * @since UT (3.7.0)
-     *
-     * @no-named-arguments
-     * @param string $arg
-     * @return non-empty-string
      */
-    public function filter_append($arg): string
+    public function filter_append($arg)
     {
     }
     /**
      * Does not return the result, so it's safe to use with the 'all' filter.
      *
      * @since UT (3.7.0)
-     *
-     * @no-named-arguments
-     * @param string $hook_name
-     * @param mixed ...$args
      */
-    public function filterall(string $hook_name, ...$args): void
+    public function filterall($hook_name, ...$args)
     {
     }
     /**
      * Returns a list of all the actions, hook names and args.
      *
      * @since UT (3.7.0)
-     *
-     * @return list<Hook_Event>
      */
-    public function get_events(): array
+    public function get_events()
     {
     }
     /**
      * Returns a count of the number of times the action was called since the last reset.
      *
      * @since UT (3.7.0)
-     *
-     * @param string $hook_name Hook name.
-     * @return non-negative-int
      */
-    public function get_call_count($hook_name = ''): int
+    public function get_call_count($hook_name = '')
     {
     }
     /**
      * Returns an array of the hook names that triggered calls to this action.
      *
      * @since 6.1.0
-     *
-     * @return list<string|false>
      */
-    public function get_hook_names(): array
+    public function get_hook_names()
     {
     }
     /**
@@ -3068,20 +2775,16 @@ class MockAction
      *
      * @since UT (3.7.0)
      * @since 6.1.0 Turned into an alias for ::get_hook_names().
-     *
-     * @return list<string|false>
      */
-    public function get_tags(): array
+    public function get_tags()
     {
     }
     /**
      * Returns an array of args passed in calls to this action.
      *
      * @since UT (3.7.0)
-     *
-     * @return list<list<mixed>>
      */
-    public function get_args(): array
+    public function get_args()
     {
     }
 }
@@ -3128,318 +2831,7 @@ class WpdbExposedMethodsForTesting extends \wpdb
     {
     }
 }
-/**
- * Mock Event for testing.
- *
- * @package WordPress
- * @subpackage AI
- */
-/**
- * Mock event class for testing the WP_AI_Client_Event_Dispatcher.
- *
- * The class name ends with 'Event' to test the suffix stripping behavior.
- *
- * @since 7.0.0
- */
-class WP_AI_Client_Mock_Event
-{
-}
-/**
- * Trait providing shared mock model creation methods for testing.
- *
- * @since 7.0.0
- */
-trait WP_AI_Client_Mock_Model_Creation_Trait
-{
-    /**
-     * Creates a test GenerativeAiResult for testing purposes.
-     *
-     * @param string $content Optional content for the response.
-     * @return GenerativeAiResult
-     */
-    protected function create_test_result(string $content = 'Test response'): \WordPress\AiClient\Results\DTO\GenerativeAiResult
-    {
-    }
-    /**
-     * Creates a test model metadata instance for text generation.
-     *
-     * @param string $id   Optional model ID.
-     * @param string $name Optional model name.
-     * @return ModelMetadata
-     */
-    protected function create_test_text_model_metadata(string $id = 'test-text-model', string $name = 'Test Text Model'): \WordPress\AiClient\Providers\Models\DTO\ModelMetadata
-    {
-    }
-    /**
-     * Creates a test model metadata instance for image generation.
-     *
-     * @param string $id   Optional model ID.
-     * @param string $name Optional model name.
-     * @return ModelMetadata
-     */
-    protected function create_test_image_model_metadata(string $id = 'test-image-model', string $name = 'Test Image Model'): \WordPress\AiClient\Providers\Models\DTO\ModelMetadata
-    {
-    }
-    /**
-     * Creates a test model metadata instance for speech generation.
-     *
-     * @param string $id   Optional model ID.
-     * @param string $name Optional model name.
-     * @return ModelMetadata
-     */
-    protected function create_test_speech_model_metadata(string $id = 'test-speech-model', string $name = 'Test Speech Model'): \WordPress\AiClient\Providers\Models\DTO\ModelMetadata
-    {
-    }
-    /**
-     * Creates a test model metadata instance for text-to-speech conversion.
-     *
-     * @param string $id   Optional model ID.
-     * @param string $name Optional model name.
-     * @return ModelMetadata
-     */
-    protected function create_test_text_to_speech_model_metadata(string $id = 'test-text-to-speech-model', string $name = 'Test Text-to-Speech Model'): \WordPress\AiClient\Providers\Models\DTO\ModelMetadata
-    {
-    }
-    /**
-     * Creates a test model metadata instance for video generation.
-     *
-     * @param string $id   Optional model ID.
-     * @param string $name Optional model name.
-     * @return ModelMetadata
-     */
-    protected function create_test_video_model_metadata(string $id = 'test-video-model', string $name = 'Test Video Model'): \WordPress\AiClient\Providers\Models\DTO\ModelMetadata
-    {
-    }
-    /**
-     * Creates a mock text generation model using anonymous class.
-     *
-     * @param GenerativeAiResult $result   The result to return from generation.
-     * @param ModelMetadata|null $metadata Optional metadata.
-     * @return ModelInterface&TextGenerationModelInterface The mock model.
-     */
-    protected function create_mock_text_generation_model(\WordPress\AiClient\Results\DTO\GenerativeAiResult $result, ?\WordPress\AiClient\Providers\Models\DTO\ModelMetadata $metadata = \null): \WordPress\AiClient\Providers\Models\Contracts\ModelInterface
-    {
-    }
-    /**
-     * Creates a mock image generation model using anonymous class.
-     *
-     * @param GenerativeAiResult $result   The result to return from generation.
-     * @param ModelMetadata|null $metadata Optional metadata.
-     * @return ModelInterface&ImageGenerationModelInterface The mock model.
-     */
-    protected function create_mock_image_generation_model(\WordPress\AiClient\Results\DTO\GenerativeAiResult $result, ?\WordPress\AiClient\Providers\Models\DTO\ModelMetadata $metadata = \null): \WordPress\AiClient\Providers\Models\Contracts\ModelInterface
-    {
-    }
-    /**
-     * Creates a mock speech generation model using anonymous class.
-     *
-     * @param GenerativeAiResult $result   The result to return from generation.
-     * @param ModelMetadata|null $metadata Optional metadata.
-     * @return ModelInterface&SpeechGenerationModelInterface The mock model.
-     */
-    protected function create_mock_speech_generation_model(\WordPress\AiClient\Results\DTO\GenerativeAiResult $result, ?\WordPress\AiClient\Providers\Models\DTO\ModelMetadata $metadata = \null): \WordPress\AiClient\Providers\Models\Contracts\ModelInterface
-    {
-    }
-    /**
-     * Creates a mock text-to-speech conversion model using anonymous class.
-     *
-     * @param GenerativeAiResult $result   The result to return from conversion.
-     * @param ModelMetadata|null $metadata Optional metadata.
-     * @return ModelInterface&TextToSpeechConversionModelInterface The mock model.
-     */
-    protected function create_mock_text_to_speech_model(\WordPress\AiClient\Results\DTO\GenerativeAiResult $result, ?\WordPress\AiClient\Providers\Models\DTO\ModelMetadata $metadata = \null): \WordPress\AiClient\Providers\Models\Contracts\ModelInterface
-    {
-    }
-    /**
-     * Creates a mock video generation model using anonymous class.
-     *
-     * @param GenerativeAiResult $result   The result to return from generation.
-     * @param ModelMetadata|null $metadata Optional metadata.
-     * @return ModelInterface&VideoGenerationModelInterface The mock model.
-     */
-    protected function create_mock_video_generation_model(\WordPress\AiClient\Results\DTO\GenerativeAiResult $result, ?\WordPress\AiClient\Providers\Models\DTO\ModelMetadata $metadata = \null): \WordPress\AiClient\Providers\Models\Contracts\ModelInterface
-    {
-    }
-    /**
-     * Creates a mock text generation model that throws an exception.
-     *
-     * @param Exception          $exception The exception to throw from generation.
-     * @param ModelMetadata|null $metadata  Optional metadata.
-     * @return ModelInterface&TextGenerationModelInterface The mock model.
-     */
-    protected function create_mock_text_generation_model_with_exception(\Exception $exception, ?\WordPress\AiClient\Providers\Models\DTO\ModelMetadata $metadata = \null): \WordPress\AiClient\Providers\Models\Contracts\ModelInterface
-    {
-    }
-}
-/**
- * Mock provider availability with a controllable flag.
- *
- * @since 7.0.0
- */
-class Mock_Connectors_Test_Provider_Availability implements \WordPress\AiClient\Providers\Contracts\ProviderAvailabilityInterface
-{
-    /**
-     * Whether the provider should report as configured.
-     *
-     * @var bool
-     */
-    public static bool $is_configured = \true;
-    /**
-     * Checks if the provider is configured.
-     *
-     * @return bool
-     */
-    public function isConfigured(): bool
-    {
-    }
-}
-/**
- * Mock model metadata directory that returns an empty list.
- *
- * @since 7.0.0
- */
-class Mock_Connectors_Test_Model_Metadata_Directory implements \WordPress\AiClient\Providers\Contracts\ModelMetadataDirectoryInterface
-{
-    /**
-     * Lists model metadata.
-     *
-     * @return array Empty array.
-     */
-    public function listModelMetadata(): array
-    {
-    }
-    /**
-     * Checks if a model exists.
-     *
-     * @param string $model_id The model ID.
-     * @return bool Always false.
-     */
-    public function hasModelMetadata(string $model_id): bool
-    {
-    }
-    /**
-     * Gets model metadata.
-     *
-     * @param string $model_id The model ID.
-     * @throws \InvalidArgumentException Always, as no models are available.
-     */
-    public function getModelMetadata(string $model_id): \WordPress\AiClient\Providers\Models\DTO\ModelMetadata
-    {
-    }
-}
-/**
- * Minimal mock provider for testing connector functions that interact
- * with the AI Client registry.
- *
- * Uses API key authentication and delegates availability to
- * Mock_Connectors_Test_Provider_Availability so tests can toggle
- * the configured state.
- *
- * @since 7.0.0
- */
-class Mock_Connectors_Test_Provider extends \WordPress\AiClient\Providers\AbstractProvider
-{
-    /**
-     * Creates the provider metadata.
-     *
-     * @return ProviderMetadata
-     */
-    protected static function createProviderMetadata(): \WordPress\AiClient\Providers\DTO\ProviderMetadata
-    {
-    }
-    /**
-     * Creates the provider availability checker.
-     *
-     * @return ProviderAvailabilityInterface
-     */
-    protected static function createProviderAvailability(): \WordPress\AiClient\Providers\Contracts\ProviderAvailabilityInterface
-    {
-    }
-    /**
-     * Creates the model metadata directory.
-     *
-     * @return ModelMetadataDirectoryInterface
-     */
-    protected static function createModelMetadataDirectory(): \WordPress\AiClient\Providers\Contracts\ModelMetadataDirectoryInterface
-    {
-    }
-    /**
-     * Creates a model instance.
-     *
-     * @param ModelMetadata    $model_metadata    The model metadata.
-     * @param ProviderMetadata $provider_metadata The provider metadata.
-     * @throws \RuntimeException Always, as model creation is not needed for these tests.
-     */
-    protected static function createModel(\WordPress\AiClient\Providers\Models\DTO\ModelMetadata $model_metadata, \WordPress\AiClient\Providers\DTO\ProviderMetadata $provider_metadata): \WordPress\AiClient\Providers\Models\Contracts\ModelInterface
-    {
-    }
-}
-/**
- * Trait providing a mock AI provider for testing connector functions.
- *
- * Registers a mock provider in the AI Client singleton registry with
- * controllable availability. Tests can toggle the configured state via
- * set_mock_provider_configured().
- *
- * @since 7.0.0
- */
-trait WP_AI_Client_Mock_Provider_Trait
-{
-    /**
-     * Registers the mock provider in the AI Client registry.
-     *
-     * Safe to call multiple times; skips registration if already done.
-     * Must be called from set_up_before_class() after parent::set_up_before_class().
-     */
-    private static function register_mock_connectors_provider(): void
-    {
-    }
-    /**
-     * Sets whether the mock provider reports as configured.
-     *
-     * @param bool $is_configured Whether the provider should be configured.
-     */
-    private static function set_mock_provider_configured(bool $is_configured): void
-    {
-    }
-    /**
-     * Unregisters the mock provider's connector setting.
-     *
-     * Reverses the side effect of _wp_register_default_connector_settings()
-     * for the mock provider so that subsequent test classes start with a clean slate.
-     * Must be called from tear_down_after_class() after running tests.
-     */
-    private static function unregister_mock_connector_setting(): void
-    {
-    }
-}
-/**
- * Trait for registering test abilities used across AI Client test classes.
- *
- * @package WordPress\Tests
- */
-trait WP_AI_Client_Test_Abilities_Trait
-{
-    /**
-     * Registers test ability category and abilities.
-     *
-     * Safe to call multiple times; skips registration if already done.
-     * Must be called from set_up_before_class() after parent::set_up_before_class().
-     */
-    private static function register_test_abilities()
-    {
-    }
-    /**
-     * Unregisters test ability category and abilities.
-     *
-     * Safe to call multiple times; skips unregistration if already done.
-     * Must be called from tear_down_after_class() before parent::tear_down_after_class().
-     */
-    private static function unregister_test_abilities()
-    {
-    }
-}
-/**
+/*
  * A simple manually-instrumented profiler for WordPress.
  *
  * This records basic execution time, and a summary of the actions and SQL queries run within each block.
@@ -3505,53 +2897,6 @@ class WPProfiler
     }
 }
 function wp_tests_options($value)
-{
-}
-/**
- * Generates representation of the semantic HTML tree structure.
- *
- * This is inspired by the representation used by the HTML5lib tests. It's been extended here for
- * blocks to render the semantic structure of blocks and their attributes.
- * The order of attributes and class names is normalized both for HTML tags and blocks,
- * as is the whitespace in HTML tags' style attribute.
- *
- * For example, consider the following block markup:
- *
- *     <!-- wp:separator {"className":"is-style-default has-custom-classname","style":{"spacing":{"margin":{"top":"50px","bottom":"50px"}}},"backgroundColor":"accent-1"} -->
- *         <hr class="wp-block-separator is-style-default has-custom-classname" style="margin-top: 50px; margin-bottom: 50px" />
- *     <!-- /wp:separator -->
- *
- * This will be represented as:
- *
- *     BLOCK["core/separator"]
- *       {
- *         "backgroundColor": "accent-1",
- *         "className": "has-custom-classname is-style-default",
- *         "style": {
- *           "spacing": {
- *             "margin": {
- *               "top": "50px",
- *               "bottom": "50px"
- *             }
- *           }
- *         }
- *       }
- *       <hr>
- *         class="has-custom-classname is-style-default wp-block-separator"
- *         style="margin-top:50px;margin-bottom:50px;"
- *
- *
- * @see https://github.com/web-platform-tests/wpt/blob/master/html/syntax/parsing/resources/README.md
- *
- * @since 6.9.0
- *
- * @throws WP_HTML_Unsupported_Exception|Exception If the markup could not be parsed.
- *
- * @param string      $html             Given test HTML.
- * @param string|null $fragment_context Context element in which to parse HTML, such as BODY or SVG.
- * @return string Tree structure of parsed HTML, if supported.
- */
-function build_visual_html_tree(string $html, ?string $fragment_context): string
 {
 }
 /**
@@ -3738,52 +3083,6 @@ function _unhook_block_registration()
 {
 }
 /**
- * After the init action has been run once, trying to re-register font collections can cause
- * errors. To avoid this, unhook the font registration functions.
- *
- * @since 6.5.0
- */
-function _unhook_font_registration()
-{
-}
-/**
- * After the init action has been run once, trying to re-register icon collections and icons
- * can cause errors. To avoid this, unhook the icon registration functions.
- *
- * @since 7.1.0
- */
-function _unhook_icon_registration()
-{
-}
-/**
- * After the init action has been run once, trying to re-register connector settings can cause
- * duplicate registrations. To avoid this, unhook the connector registration functions.
- *
- * @since 7.0.0
- */
-function _unhook_connector_registration()
-{
-}
-/**
- * Before the abilities API categories init action runs, unhook the core ability
- * categories registration function to prevent core categories from being registered
- * during tests.
- *
- * @since 6.9.0
- */
-function _unhook_core_ability_categories_registration()
-{
-}
-/**
- * Before the abilities API init action runs, unhook the core abilities
- * registration function to prevent core abilities from being registered during tests.
- *
- * @since 6.9.0
- */
-function _unhook_core_abilities_registration()
-{
-}
-/**
  * Helper method to return the global phpmailer instance defined in the bootstrap
  *
  * @since 4.4.0
@@ -3817,16 +3116,16 @@ function tests_make_plural_form_function($nplurals, $expression)
  * Returns a string of the required length containing random characters. Note that
  * the maximum possible string length is 32.
  *
- * @param int $length Optional. The required length. Default 32.
+ * @param int $len Optional. The required length. Default 32.
  * @return string The string.
  */
-function rand_str($length = 32)
+function rand_str($len = 32)
 {
 }
 /**
  * Returns a string of the required length containing random characters.
  *
- * @param int $length The required length.
+ * @param int $len The required length.
  * @return string The string.
  */
 function rand_long_str($length)
@@ -3879,14 +3178,7 @@ function dmp(...$args)
 function dmp_filter($a)
 {
 }
-/**
- * Gets the output buffer for invoking the provided callback.
- *
- * @param callable $callback Callback.
- * @param mixed[]  $args     Arguments.
- * @return string Captured output.
- */
-function get_echo(callable $callback, array $args = array()): string
+function get_echo($callback, $args = array())
 {
 }
 // Recursively generate some quick assertEquals() tests based on an array.
