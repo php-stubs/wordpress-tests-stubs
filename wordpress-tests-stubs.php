@@ -39,8 +39,27 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
     protected $expected_doing_it_wrong = array();
     /** @var non-empty-string[] */
     protected $caught_doing_it_wrong = array();
+    /**
+     * URLs of blocked external HTTP requests made during the current test.
+     *
+     * @var list<non-falsy-string>
+     */
+    protected array $blocked_http_requests = array();
     protected static $hooks_saved = array();
     protected static $ignore_files;
+    /**
+     * The value of $GLOBALS['locale'] before each test, or null if it was unset.
+     *
+     * @var string|null
+     */
+    protected $original_locale;
+    /**
+     * The translation controller's locale before each test, or null if
+     * set_up() did not capture it.
+     *
+     * @var string|null
+     */
+    protected $original_translation_locale;
     /**
      * Fixture factory.
      *
@@ -90,6 +109,15 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
     {
     }
     /**
+     * Returns the default-excluded groups that apply to a test and were not explicitly requested.
+     *
+     * @param string[] $groups Test groups.
+     * @return string[] Matching excluded groups.
+     */
+    public static function get_default_excluded_groups_for_test(array $groups)
+    {
+    }
+    /**
      * Sets the bcrypt cost option for password hashing during tests.
      *
      * @param array  $options   The options for password hashing.
@@ -101,10 +129,11 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
     /**
      * After a test method runs, resets any state in WordPress the test method might have changed.
      *
-     * @global wpdb     $wpdb         WordPress database abstraction object.
-     * @global WP_Query $wp_the_query Main WordPress query object.
-     * @global WP_Query $wp_query     WordPress query object.
-     * @global WP       $wp           WordPress environment object.
+     * @global wpdb       $wpdb         WordPress database abstraction object.
+     * @global WP_Query   $wp_the_query Main WordPress query object.
+     * @global WP_Query   $wp_query     WordPress query object.
+     * @global WP         $wp           WordPress environment object.
+     * @global WP_Rewrite $wp_rewrite   WordPress rewrite rules object.
      */
     public function tear_down()
     {
@@ -311,6 +340,24 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
     {
     }
     /**
+     * Blocks an external HTTP request that no other filter has answered.
+     *
+     * Added by set_up() for tests that are not in the `external-http` group, and
+     * runs last on the filter so any mock set up by the test itself gets the
+     * first say. Requests reaching this point are recorded and fail the test in
+     * assert_post_conditions().
+     *
+     * @since 7.2.0
+     *
+     * @param false|array|WP_Error $response A preemptive response, or false when none was given.
+     * @param array                $args     Request arguments.
+     * @param string               $url      The request URL.
+     * @return array|WP_Error The preemptive response, or an error for a blocked request.
+     */
+    public function block_external_http_request($response, array $args, string $url)
+    {
+    }
+    /**
      * Detects post-test failure conditions.
      *
      * We use this method to detect expectedDeprecated and expectedIncorrectUsage annotations.
@@ -390,6 +437,8 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
      *
      * @param mixed  $actual  The value to check.
      * @param string $message Optional. Message to display when the assertion fails.
+     *
+     * @phpstan-assert WP_Error $actual
      */
     public function assertWPError($actual, $message = '')
     {
@@ -399,6 +448,8 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
      *
      * @param mixed  $actual  The value to check.
      * @param string $message Optional. Message to display when the assertion fails.
+     *
+     * @phpstan-assert !WP_Error $actual
      */
     public function assertNotWPError($actual, $message = '')
     {
@@ -657,17 +708,6 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
     {
     }
     /**
-     * Allows tests to be skipped on single or multisite installs by using @group annotations.
-     *
-     * This is a custom extension of the PHPUnit requirements handling.
-     *
-     * @since 3.5.0
-     * @deprecated 5.9.0 This method has not been functional since PHPUnit 7.0.
-     */
-    protected function checkRequirements()
-    {
-    }
-    /**
      * Skips the current test if there is an open Trac ticket associated with it.
      *
      * @since 3.5.0
@@ -759,11 +799,11 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
      * Deletes files added to the `uploads` directory during tests.
      *
      * This method works in tandem with the `set_up()` and `rmdir()` methods:
-     * - `set_up()` scans the `uploads` directory before every test, and stores
-     *   its contents inside of the `$ignore_files` property.
+     * - `set_up()` stores the initial `uploads` directory snapshot in the
+     *   `$ignore_files` property, including when the directory is empty.
      * - `rmdir()` and its helper methods only delete files that are not listed
      *   in the `$ignore_files` property. If called during `tear_down()` in tests,
-     *   this will only delete files added during the previously run test.
+     *   this deletes files added after the initial snapshot.
      */
     public function remove_added_uploads()
     {
@@ -980,8 +1020,79 @@ abstract class WP_UnitTestCase_Base extends \PHPUnit_Adapter_TestCase
  */
 class WP_PHPUnit_Util_Getopt
 {
+    /**
+     * Groups that are skipped by default for the current test run.
+     *
+     * @var array<string, bool>
+     */
+    protected static $skipped_groups = array();
+    /**
+     * Groups that were explicitly requested via the command line.
+     *
+     * @var array<string, bool>
+     */
+    protected static $requested_groups = array();
+    /**
+     * Initializes the default skipped groups for the current test mode.
+     *
+     * @return array<string, bool> The groups skipped by default.
+     */
+    protected static function get_default_skipped_groups()
+    {
+    }
+    /**
+     * Initializes the parsed command line state.
+     */
+    protected static function reset()
+    {
+    }
     public function __construct($argv)
     {
+    }
+    /**
+     * Returns the groups that are still skipped by default for this run.
+     *
+     * @return string[]
+     */
+    public static function get_skipped_groups()
+    {
+    }
+    /**
+     * Determines whether a group was explicitly requested via the command line.
+     *
+     * @param string $group Group name.
+     * @return bool Whether the group was explicitly requested.
+     */
+    public static function is_group_requested($group)
+    {
+    }
+}
+/**
+ * Removes default-excluded tests from PHPUnit suites before class fixtures run.
+ */
+trait WP_PHPUnit_Default_Group_Filter_Methods
+{
+    /**
+     * Filters default-excluded tests from a suite and all nested suites.
+     *
+     * @param PHPUnit\Framework\TestSuite $suite Test suite.
+     */
+    public function start_test_suite($suite)
+    {
+    }
+    /**
+     * Filters a test suite recursively.
+     *
+     * @param PHPUnit\Framework\TestSuite $suite Test suite.
+     */
+    protected function filter_suite($suite)
+    {
+    }
+}
+class WP_PHPUnit_Default_Group_Filter implements \PHPUnit_Framework_TestListener
+{
+    use \Yoast\PHPUnitPolyfills\TestListeners\TestListenerDefaultImplementation, \WP_PHPUnit_Default_Group_Filter_Methods {
+        \WP_PHPUnit_Default_Group_Filter_Methods::start_test_suite insteadof \Yoast\PHPUnitPolyfills\TestListeners\TestListenerDefaultImplementation;
     }
 }
 /**
@@ -1128,6 +1239,77 @@ class WP_Fake_Hasher
     }
 }
 /**
+ * Fake Requests transport for HTTP unit tests.
+ *
+ * Returns canned raw HTTP responses so tests can exercise WP_Http request
+ * handling (cookie normalization, redirect policy, response conversion)
+ * without performing live network requests.
+ *
+ * Intentionally does not reimplement Requests transport behaviors such as
+ * streaming to disk or response-size truncation. Those remain covered by the
+ * real-transport integration tests in WP_HTTP_UnitTestCase.
+ *
+ * @package WordPress
+ * @subpackage UnitTests
+ * @since 7.2.0
+ */
+/**
+ * Test-only Requests transport.
+ */
+class WP_Http_Unit_Test_Transport implements \WpOrg\Requests\Transport
+{
+    /**
+     * Performs a request against the canned responses.
+     *
+     * @param string       $url     URL to request.
+     * @param array        $headers Associative array of request headers.
+     * @param string|array $data    Request data.
+     * @param array        $options Request options.
+     * @return string Raw HTTP response.
+     *
+     * @throws WpOrg\Requests\Exception When no canned response exists for the URL.
+     */
+    public function request($url, $headers = array(), $data = array(), $options = array())
+    {
+    }
+    /**
+     * Performs multiple requests sequentially.
+     *
+     * @param array $requests Request data.
+     * @param array $options  Global options.
+     * @return array Array of responses.
+     */
+    public function request_multiple($requests, $options)
+    {
+    }
+    /**
+     * Self-test whether the transport can be used.
+     *
+     * @param array<string, bool> $capabilities Optional. Capabilities to test against.
+     * @return bool Always true for the test transport.
+     */
+    public static function test($capabilities = array())
+    {
+    }
+}
+/**
+ * Extracts aggregate timing metrics from a PHPUnit JUnit report.
+ */
+final class WP_PHPUnit_Timing_Metrics
+{
+    /**
+     * Extracts timing metrics from a JUnit XML file.
+     *
+     * @param string        $file              Path to the JUnit XML file.
+     * @param callable|null $testcase_callback Optional callback invoked for each timed testcase.
+     * @return array<string, float|int> Timing metrics keyed for CodeVitals.
+     * @throws RuntimeException If the file cannot be read or contains invalid XML.
+     */
+    public static function from_file($file, $testcase_callback = \null)
+    {
+    }
+}
+/**
  * Unit tests covering WP_REST_Controller functionality using a flexible schema.
  *
  * @package WordPress
@@ -1252,7 +1434,7 @@ class WP_Sitemaps_Large_Test_Provider extends \WP_Sitemaps_Provider
     /**
      * Number of entries in the sitemap the provider produces.
      *
-     * @var integer
+     * @var int
      */
     public $num_entries = 1;
     /**
@@ -1312,7 +1494,7 @@ class WP_Sitemaps_Test_Provider extends \WP_Sitemaps_Provider
      * Return the public post types, which excludes nav_items and similar types.
      * Attachments are also excluded. This includes custom post types with public = true
      *
-     * @return array Map of object subtype objects (WP_Post_Type) keyed by their name.
+     * @return array<string, stdClass> Map of object subtype objects keyed by their name.
      */
     public function get_object_subtypes()
     {
@@ -1395,6 +1577,21 @@ class WP_Test_Stream
      * @see streamWrapper::stream_write
      */
     public function stream_write($data)
+    {
+    }
+    /**
+     * Flushes the output.
+     *
+     * Writes are stored directly in memory, so there is nothing to flush.
+     *
+     * This method must be implemented. As of PHP 8.6, `fclose()`, `file_put_contents()`,
+     * and `copy()` return false when a stream wrapper does not implement it.
+     *
+     * @see streamWrapper::stream_flush
+     *
+     * @return bool Always true.
+     */
+    public function stream_flush()
     {
     }
     /**
@@ -1528,7 +1725,6 @@ class WP_UnitTest_Factory_Callback_After_Create
      * @since UT (3.7.0)
      *
      * @param int $object_id ID of the object to apply the callback on.
-     *
      * @return mixed Updated object field.
      */
     public function call($object_id)
@@ -1536,26 +1732,50 @@ class WP_UnitTest_Factory_Callback_After_Create
     }
 }
 /**
+ * Exception thrown when a factory method fails to create, update, or retrieve an object.
+ *
+ * Factory methods used to return a WP_Error object on failure. Because the vast
+ * majority of callers expect an object ID or an object, returning a WP_Error only
+ * moved the failure further down the test, where it surfaced as a confusing
+ * assertion failure. Throwing an exception instead stops the test at the point
+ * where the fixture could not be created.
+ *
+ * @since 7.2.0
+ */
+class WP_UnitTest_Factory_Exception extends \Exception
+{
+}
+/**
  * An abstract class that serves as a basis for all WordPress object-type factory classes.
  */
 abstract class WP_UnitTest_Factory_For_Thing
 {
+    /**
+     * Defines what default values the properties of a created object have.
+     *
+     * @var array<string, mixed>
+     */
     public $default_generation_definitions;
+    /**
+     * Global factory that can be used to create other objects on the system.
+     *
+     * Held for the benefit of factories that need to create related fixtures. No core
+     * factory reads it, which is why every subclass defaults it to null: a factory
+     * constructed that way is fully functional.
+     *
+     * @var object|null
+     */
     public $factory;
     /**
      * Creates a new factory, which will create objects of a specific Thing.
      *
      * @since UT (3.7.0)
      *
-     * @param object $factory                       Global factory that can be used to create other objects
-     *                                              on the system.
-     * @param array $default_generation_definitions Defines what default values should the properties
-     *                                              of the object have. The default values can be generators --
-     *                                              an object with the next() method.
-     *                                              There are some default generators:
-     *                                               - {@link WP_UnitTest_Generator_Sequence}
-     *                                               - {@link WP_UnitTest_Generator_Locale_Name}
-     *                                               - {@link WP_UnitTest_Factory_Callback_After_Create}
+     * @param object|null          $factory                        Global factory that can be used to create other objects on the system, or null when there is none.
+     * @param array<string, mixed> $default_generation_definitions Defines what default values should the properties of the object have. The default values can be generators -- an object with the next() method. There are some default generators:
+     *                                                              - {@link WP_UnitTest_Generator_Sequence}
+     *                                                              - {@link WP_UnitTest_Generator_Locale_Name}
+     *                                                              - {@link WP_UnitTest_Factory_Callback_After_Create}
      */
     public function __construct($factory, $default_generation_definitions = array())
     {
@@ -1563,35 +1783,44 @@ abstract class WP_UnitTest_Factory_For_Thing
     /**
      * Creates an object and returns its ID.
      *
+     * An implementation may still report a failure by returning a WP_Error object, as factories
+     * outside core written before 7.2.0 do, or may throw, as the core factories do. create()
+     * turns a WP_Error, or any value that is not a positive integer, into an exception either way.
+     *
      * @since UT (3.7.0)
+     * @since 7.2.0 May throw an exception instead of returning a WP_Error object on failure.
      *
-     * @param array $args The arguments.
-     *
-     * @return int|WP_Error The object ID on success, WP_Error object on failure.
+     * @param array<string, mixed> $args The arguments.
+     * @return int|WP_Error The object ID on success, or a WP_Error object on failure.
+     * @throws WP_UnitTest_Factory_Exception When the object could not be created, if the implementation throws.
      */
     abstract public function create_object($args);
     /**
      * Updates an existing object.
      *
+     * As with create_object(), an implementation may report a failure by returning a WP_Error
+     * object or by throwing, and create() turns either into an exception.
+     *
      * @since UT (3.7.0)
+     * @since 7.2.0 May throw an exception instead of returning a WP_Error object on failure.
      *
-     * @param int   $object_id The object ID.
-     * @param array $fields    The values to update.
-     *
-     * @return int|WP_Error The object ID on success, WP_Error object on failure.
+     * @param int                  $object_id The object ID.
+     * @param array<string, mixed> $fields    The values to update.
+     * @return int|WP_Error The object ID on success, or a WP_Error object on failure.
+     * @throws WP_UnitTest_Factory_Exception When the object could not be updated, if the implementation throws.
      */
     abstract public function update_object($object_id, $fields);
     /**
      * Creates an object and returns its ID.
      *
      * @since UT (3.7.0)
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param array $args                   Optional. The arguments for the object to create.
-     *                                      Default empty array.
-     * @param null  $generation_definitions Optional. The default values for the object.
-     *                                      Default null.
+     * @param array<string, mixed>      $args                   Optional. The arguments for the object to create. Default empty array.
+     * @param array<string, mixed>|null $generation_definitions Optional. The default values for the object. Default null.
      *
-     * @return int|WP_Error The object ID on success, WP_Error object on failure.
+     * @return positive-int The object ID.
+     * @throws WP_UnitTest_Factory_Exception When the object could not be created.
      */
     public function create($args = array(), $generation_definitions = \null)
     {
@@ -1600,13 +1829,13 @@ abstract class WP_UnitTest_Factory_For_Thing
      * Creates and returns an object.
      *
      * @since UT (3.7.0)
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param array $args                   Optional. The arguments for the object to create.
-     *                                      Default empty array.
-     * @param null  $generation_definitions Optional. The default values for the object.
-     *                                      Default null.
+     * @param array<string, mixed>      $args                   Optional. The arguments for the object to create. Default empty array.
+     * @param array<string, mixed>|null $generation_definitions Optional. The default values for the object. Default null.
      *
-     * @return mixed The created object. Can be anything. WP_Error object on failure.
+     * @return object The created object. Can be anything.
+     * @throws WP_UnitTest_Factory_Exception When the object could not be created or retrieved.
      */
     public function create_and_get($args = array(), $generation_definitions = \null)
     {
@@ -1614,25 +1843,30 @@ abstract class WP_UnitTest_Factory_For_Thing
     /**
      * Retrieves an object by ID.
      *
+     * An implementation may still report that the object could not be retrieved by returning a
+     * WP_Error object, null or false, as factories outside core written before 7.2.0 do, or may
+     * throw, as the core factories do. create_and_get() turns any of those into an exception.
+     *
      * @since UT (3.7.0)
+     * @since 7.2.0 May throw an exception instead of returning a WP_Error object, null or false when the object cannot be retrieved.
      *
      * @param int $object_id The object ID.
-     *
-     * @return mixed The object. Can be anything.
+     * @return object|WP_Error|null|false The object, or a WP_Error object, null or false on failure. Implementations narrow this to their own object type.
+     * @throws WP_UnitTest_Factory_Exception When the object could not be retrieved, if the implementation throws.
      */
     abstract public function get_object_by_id($object_id);
     /**
      * Creates multiple objects.
      *
      * @since UT (3.7.0)
+     * @since 7.2.0 Throws an exception instead of including a WP_Error object in the result.
      *
-     * @param int   $count                  Amount of objects to create.
-     * @param array $args                   Optional. The arguments for the object to create.
-     *                                      Default empty array.
-     * @param null  $generation_definitions Optional. The default values for the object.
-     *                                      Default null.
+     * @param int                       $count                  Amount of objects to create.
+     * @param array<string, mixed>      $args                   Optional. The arguments for the object to create. Default empty array.
+     * @param array<string, mixed>|null $generation_definitions Optional. The default values for the object. Default null.
      *
-     * @return array
+     * @return positive-int[] An array of object IDs.
+     * @throws WP_UnitTest_Factory_Exception When one of the objects could not be created.
      */
     public function create_many($count, $args = array(), $generation_definitions = \null)
     {
@@ -1642,14 +1876,14 @@ abstract class WP_UnitTest_Factory_For_Thing
      * possibly set callbacks on it.
      *
      * @since UT (3.7.0)
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param array       $args                   Optional. The arguments to combine with defaults.
-     *                                            Default empty array.
-     * @param array|null  $generation_definitions Optional. The defaults. Default null.
-     * @param array|null  $callbacks              Optional. Array with callbacks to apply on the fields.
-     *                                            Default null.
+     * @param array<string, mixed>      $args                   Optional. The arguments to combine with defaults. Default empty array.
+     * @param array<string, mixed>|null $generation_definitions Optional. The defaults. Default null.
+     * @param array|null                $callbacks              Optional. Array with callbacks to apply on the fields. Default null.
      *
-     * @return array|WP_Error Combined array on success. WP_Error when default value is incorrect.
+     * @return array<string, mixed> The combined array.
+     * @throws WP_UnitTest_Factory_Exception When a default value is neither a scalar nor a generator object.
      */
     public function generate_args($args = array(), $generation_definitions = \null, &$callbacks = \null)
     {
@@ -1659,10 +1893,9 @@ abstract class WP_UnitTest_Factory_For_Thing
      *
      * @since UT (3.7.0)
      *
-     * @param WP_UnitTest_Factory_Callback_After_Create[] $callbacks Array with callback functions.
-     * @param int                                         $object_id ID of the object to apply callbacks for.
-     *
-     * @return array The altered fields.
+     * @param array<string, WP_UnitTest_Factory_Callback_After_Create> $callbacks Array with callback functions, keyed by field name.
+     * @param int                                                      $object_id ID of the object to apply callbacks for.
+     * @return array<string, mixed> The altered fields.
      */
     public function apply_callbacks($callbacks, $object_id)
     {
@@ -1673,10 +1906,50 @@ abstract class WP_UnitTest_Factory_For_Thing
      * @since UT (3.7.0)
      *
      * @param callable $callback The callback function.
-     *
      * @return WP_UnitTest_Factory_Callback_After_Create
      */
     public function callback($callback)
+    {
+    }
+    /**
+     * Asserts that the result of a create or update operation is a valid object ID.
+     *
+     * A WP_Error or a falsy result means the object could not be created or updated,
+     * which is a fixture failure the test cannot recover from, so an exception is thrown
+     * rather than letting the invalid value pass to the caller.
+     *
+     * @since 7.2.0
+     *
+     * @param mixed  $object_id The value returned by create_object() or update_object().
+     * @param string $message   The message to use when the value is not a valid ID.
+     * @return void
+     * @throws WP_UnitTest_Factory_Exception When the value is a WP_Error object or not a positive integer.
+     * @phpstan-assert int<1, max> $object_id
+     */
+    protected function assert_valid_object_id($object_id, string $message): void
+    {
+    }
+    /**
+     * Asserts that the result of a retrieval operation is an object, of the expected class if one is given.
+     *
+     * The WP_Error case is checked first, and separately. The class check below would reject
+     * a WP_Error too, but only with the generic message, discarding the reason the retrieval
+     * failed at the point where it is most useful.
+     *
+     * @since 7.2.0
+     *
+     * @param mixed                $retrieved      The value returned by the retrieval function.
+     * @param int                  $object_id      The ID the object was retrieved by.
+     * @param string|null          $expected_class The class the object is expected to be an instance of, or null to accept any object.
+     * @param array<string, mixed> $args           Optional. The arguments the object was created with, reported in the message. Default empty array.
+     * @return void
+     * @throws WP_UnitTest_Factory_Exception When the value is a WP_Error object, is not an object, or is not of the expected class.
+     *
+     * @template T of object
+     * @phpstan-param class-string<T>|null $expected_class
+     * @phpstan-assert T $retrieved
+     */
+    protected function assert_valid_object($retrieved, int $object_id, ?string $expected_class, $args = array()): void
     {
     }
     /**
@@ -1685,7 +1958,6 @@ abstract class WP_UnitTest_Factory_For_Thing
      * @since UT (3.7.0)
      *
      * @param array|object|string|mixed $value The value to add slashes to.
-     *
      * @return array|string The value with the possibly applied slashes.
      */
     public function addslashes_deep($value)
@@ -1695,12 +1967,10 @@ abstract class WP_UnitTest_Factory_For_Thing
 /**
  * Unit test factory for posts.
  *
- * Note: The below @method notations are defined solely for the benefit of IDEs,
- * as a way to indicate expected return values from the given factory methods.
+ * Note: The below @method notation is defined solely for the benefit of IDEs,
+ * as a way to indicate the expected return value from the given factory method.
  *
- * @method int|WP_Error     create( $args = array(), $generation_definitions = null )
- * @method WP_Post|WP_Error create_and_get( $args = array(), $generation_definitions = null )
- * @method (int|WP_Error)[] create_many( $count, $args = array(), $generation_definitions = null )
+ * @method WP_Post create_and_get( $args = array(), $generation_definitions = null )
  */
 class WP_UnitTest_Factory_For_Post extends \WP_UnitTest_Factory_For_Thing
 {
@@ -1712,10 +1982,11 @@ class WP_UnitTest_Factory_For_Post extends \WP_UnitTest_Factory_For_Thing
      *
      * @since UT (3.7.0)
      * @since 6.2.0 Returns a WP_Error object on failure.
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param array $args Array with elements for the post.
-     *
-     * @return int|WP_Error The post ID on success, WP_Error object on failure.
+     * @param array<string, mixed> $args Array with elements for the post.
+     * @return positive-int The post ID.
+     * @throws WP_UnitTest_Factory_Exception When the post could not be created.
      */
     public function create_object($args)
     {
@@ -1725,11 +1996,12 @@ class WP_UnitTest_Factory_For_Post extends \WP_UnitTest_Factory_For_Thing
      *
      * @since UT (3.7.0)
      * @since 6.2.0 Returns a WP_Error object on failure.
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param int   $post_id ID of the post to update.
-     * @param array $fields  Post data.
-     *
-     * @return int|WP_Error The post ID on success, WP_Error object on failure.
+     * @param int                  $post_id ID of the post to update.
+     * @param array<string, mixed> $fields  Post data.
+     * @return positive-int The post ID.
+     * @throws WP_UnitTest_Factory_Exception When the post could not be updated.
      */
     public function update_object($post_id, $fields)
     {
@@ -1738,10 +2010,11 @@ class WP_UnitTest_Factory_For_Post extends \WP_UnitTest_Factory_For_Thing
      * Retrieves a post by a given ID.
      *
      * @since UT (3.7.0)
+     * @since 7.2.0 Throws an exception instead of returning null when the object cannot be retrieved.
      *
      * @param int $post_id ID of the post to retrieve.
-     *
-     * @return WP_Post|null WP_Post object on success, null on failure.
+     * @return WP_Post The post object.
+     * @throws WP_UnitTest_Factory_Exception When the post could not be retrieved.
      */
     public function get_object_by_id($post_id)
     {
@@ -1749,13 +2022,6 @@ class WP_UnitTest_Factory_For_Post extends \WP_UnitTest_Factory_For_Thing
 }
 /**
  * Unit test factory for attachments.
- *
- * Note: The below @method notations are defined solely for the benefit of IDEs,
- * as a way to indicate expected return values from the given factory methods.
- *
- * @method int|WP_Error     create( $args = array(), $generation_definitions = null )
- * @method WP_Post|WP_Error create_and_get( $args = array(), $generation_definitions = null )
- * @method (int|WP_Error)[] create_many( $count, $args = array(), $generation_definitions = null )
  */
 class WP_UnitTest_Factory_For_Attachment extends \WP_UnitTest_Factory_For_Post
 {
@@ -1764,6 +2030,7 @@ class WP_UnitTest_Factory_For_Attachment extends \WP_UnitTest_Factory_For_Post
      *
      * @since UT (3.7.0)
      * @since 6.2.0 Returns a WP_Error object on failure.
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
      * @param array $args {
      *     Array of arguments. Accepts all arguments that can be passed to
@@ -1771,10 +2038,10 @@ class WP_UnitTest_Factory_For_Attachment extends \WP_UnitTest_Factory_For_Post
      *     @type int    $post_parent ID of the post to which the attachment belongs.
      *     @type string $file        Path of the attached file.
      * }
-     * @param int   $legacy_parent Deprecated.
-     * @param array $legacy_args   Deprecated.
-     *
-     * @return int|WP_Error The attachment ID on success, WP_Error object on failure.
+     * @param int          $legacy_parent Deprecated.
+     * @param array        $legacy_args   Deprecated.
+     * @return positive-int The attachment ID.
+     * @throws WP_UnitTest_Factory_Exception When the attachment could not be created.
      */
     public function create_object($args, $legacy_parent = 0, $legacy_args = array())
     {
@@ -1788,7 +2055,6 @@ class WP_UnitTest_Factory_For_Attachment extends \WP_UnitTest_Factory_For_Post
      * @param string $file           Full path to the file to create an attachment object for.
      *                               The name of the file will be used as the attachment name.
      * @param int    $parent_post_id ID of the post to attach the file to.
-     *
      * @return int|WP_Error The attachment ID on success, WP_Error object on failure.
      */
     public function create_upload_object($file, $parent_post_id = 0)
@@ -1798,12 +2064,10 @@ class WP_UnitTest_Factory_For_Attachment extends \WP_UnitTest_Factory_For_Post
 /**
  * Unit test factory for sites on a multisite network.
  *
- * Note: The below @method notations are defined solely for the benefit of IDEs,
- * as a way to indicate expected return values from the given factory methods.
+ * Note: The below @method notation is defined solely for the benefit of IDEs,
+ * as a way to indicate the expected return value from the given factory method.
  *
- * @method int|WP_Error     create( $args = array(), $generation_definitions = null )
- * @method WP_Site|WP_Error create_and_get( $args = array(), $generation_definitions = null )
- * @method (int|WP_Error)[] create_many( $count, $args = array(), $generation_definitions = null )
+ * @method WP_Site create_and_get( $args = array(), $generation_definitions = null )
  */
 class WP_UnitTest_Factory_For_Blog extends \WP_UnitTest_Factory_For_Thing
 {
@@ -1813,18 +2077,30 @@ class WP_UnitTest_Factory_For_Blog extends \WP_UnitTest_Factory_For_Thing
     /**
      * Creates a site object.
      *
-     * @param array $args Arguments for the site object.
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @return int|WP_Error The site ID on success, WP_Error object on failure.
+     * @param array<string, mixed> $args Arguments for the site object.
+     * @return positive-int The site ID.
+     * @throws WP_UnitTest_Factory_Exception When the site could not be created.
      */
     public function create_object($args)
     {
     }
     /**
-     * Updates a site object. Not implemented.
+     * Updates a site object.
      *
-     * @param int   $blog_id ID of the site to update.
-     * @param array $fields  The fields to update.
+     * Not implemented. This throws rather than doing nothing so that an after-create
+     * callback, whose result create() feeds through here, cannot look as though it was
+     * applied when nothing was written.
+     *
+     * @todo Implement via wp_update_site(), so that after-create callbacks work with this factory.
+     *
+     * @since 7.2.0 Throws an exception instead of silently doing nothing.
+     *
+     * @param int                  $blog_id ID of the site to update.
+     * @param array<string, mixed> $fields  The fields to update.
+     * @return never
+     * @throws WP_UnitTest_Factory_Exception Always, since updating a site is not supported.
      */
     public function update_object($blog_id, $fields)
     {
@@ -1832,9 +2108,11 @@ class WP_UnitTest_Factory_For_Blog extends \WP_UnitTest_Factory_For_Thing
     /**
      * Retrieves a site by a given ID.
      *
-     * @param int $blog_id ID of the site to retrieve.
+     * @since 7.2.0 Throws an exception instead of returning null when the object cannot be retrieved.
      *
-     * @return WP_Site|null The site object on success, null on failure.
+     * @param int $blog_id ID of the site to retrieve.
+     * @return WP_Site The site object.
+     * @throws WP_UnitTest_Factory_Exception When the site could not be retrieved.
      */
     public function get_object_by_id($blog_id)
     {
@@ -1843,14 +2121,7 @@ class WP_UnitTest_Factory_For_Blog extends \WP_UnitTest_Factory_For_Thing
 /**
  * Factory for creating fixtures for the deprecated Links/Bookmarks API.
  *
- * Note: The below @method notations are defined solely for the benefit of IDEs,
- * as a way to indicate expected return values from the given factory methods.
- *
  * @since 4.6.0
- *
- * @method int|WP_Error     create( $args = array(), $generation_definitions = null )
- * @method object|WP_Error  create_and_get( $args = array(), $generation_definitions = null )
- * @method (int|WP_Error)[] create_many( $count, $args = array(), $generation_definitions = null )
  */
 class WP_UnitTest_Factory_For_Bookmark extends \WP_UnitTest_Factory_For_Thing
 {
@@ -1862,10 +2133,11 @@ class WP_UnitTest_Factory_For_Bookmark extends \WP_UnitTest_Factory_For_Thing
      *
      * @since 4.6.0
      * @since 6.2.0 Returns a WP_Error object on failure.
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param array $args Arguments for the link object.
-     *
-     * @return int|WP_Error The link ID on success, WP_Error object on failure.
+     * @param array<string, mixed> $args Arguments for the link object.
+     * @return positive-int The link ID.
+     * @throws WP_UnitTest_Factory_Exception When the link could not be created.
      */
     public function create_object($args)
     {
@@ -1875,11 +2147,12 @@ class WP_UnitTest_Factory_For_Bookmark extends \WP_UnitTest_Factory_For_Thing
      *
      * @since 4.6.0
      * @since 6.2.0 Returns a WP_Error object on failure.
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param int   $link_id ID of the link to update.
-     * @param array $fields  The fields to update.
-     *
-     * @return int|WP_Error The link ID on success, WP_Error object on failure.
+     * @param int                  $link_id ID of the link to update.
+     * @param array<string, mixed> $fields  The fields to update.
+     * @return positive-int The link ID.
+     * @throws WP_UnitTest_Factory_Exception When the link could not be updated.
      */
     public function update_object($link_id, $fields)
     {
@@ -1888,10 +2161,11 @@ class WP_UnitTest_Factory_For_Bookmark extends \WP_UnitTest_Factory_For_Thing
      * Retrieves a link by a given ID.
      *
      * @since 4.6.0
+     * @since 7.2.0 Throws an exception instead of returning null when the object cannot be retrieved.
      *
      * @param int $link_id ID of the link to retrieve.
-     *
-     * @return object|null The link object on success, null on failure.
+     * @return stdClass The link object.
+     * @throws WP_UnitTest_Factory_Exception When the link could not be retrieved.
      */
     public function get_object_by_id($link_id)
     {
@@ -1900,12 +2174,10 @@ class WP_UnitTest_Factory_For_Bookmark extends \WP_UnitTest_Factory_For_Thing
 /**
  * Unit test factory for comments.
  *
- * Note: The below @method notations are defined solely for the benefit of IDEs,
- * as a way to indicate expected return values from the given factory methods.
+ * Note: The below @method notation is defined solely for the benefit of IDEs,
+ * as a way to indicate the expected return value from the given factory method.
  *
- * @method int|WP_Error        create( $args = array(), $generation_definitions = null )
- * @method WP_Comment|WP_Error create_and_get( $args = array(), $generation_definitions = null )
- * @method (int|WP_Error)[]    create_many( $count, $args = array(), $generation_definitions = null )
+ * @method WP_Comment create_and_get( $args = array(), $generation_definitions = null )
  */
 class WP_UnitTest_Factory_For_Comment extends \WP_UnitTest_Factory_For_Thing
 {
@@ -1917,12 +2189,13 @@ class WP_UnitTest_Factory_For_Comment extends \WP_UnitTest_Factory_For_Thing
      *
      * @since UT (3.7.0)
      * @since 6.2.0 Returns a WP_Error object on failure.
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
      * @global wpdb $wpdb WordPress database abstraction object.
      *
-     * @param array $args The comment details.
-     *
-     * @return int|WP_Error The comment ID on success, WP_Error object on failure.
+     * @param array<string, mixed> $args The comment details.
+     * @return positive-int The comment ID.
+     * @throws WP_UnitTest_Factory_Exception When the comment could not be created.
      */
     public function create_object($args)
     {
@@ -1932,12 +2205,12 @@ class WP_UnitTest_Factory_For_Comment extends \WP_UnitTest_Factory_For_Thing
      *
      * @since UT (3.7.0)
      * @since 6.2.0 Returns a WP_Error object on failure.
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param int   $comment_id The comment ID.
-     * @param array $fields     The comment details.
-     *
-     * @return int|WP_Error The value 1 if the comment was updated, 0 if not updated.
-     *                      WP_Error object on failure.
+     * @param int                  $comment_id The comment ID.
+     * @param array<string, mixed> $fields     The comment details.
+     * @return positive-int The comment ID.
+     * @throws WP_UnitTest_Factory_Exception When the comment could not be updated.
      */
     public function update_object($comment_id, $fields)
     {
@@ -1946,13 +2219,14 @@ class WP_UnitTest_Factory_For_Comment extends \WP_UnitTest_Factory_For_Thing
      * Creates multiple comments on a given post.
      *
      * @since UT (3.7.0)
+     * @since 7.2.0 Throws an exception instead of including a WP_Error object in the result.
      *
-     * @param int   $post_id                ID of the post to create comments for.
-     * @param int   $count                  Total amount of comments to create.
-     * @param array $args                   The comment details.
-     * @param null  $generation_definitions Default values.
-     *
-     * @return int[] Array with the comment IDs.
+     * @param int                       $post_id                ID of the post to create comments for.
+     * @param int                       $count                  Total amount of comments to create.
+     * @param array<string, mixed>      $args                   The comment details.
+     * @param array<string, mixed>|null $generation_definitions Default values.
+     * @return positive-int[] Array with the comment IDs.
+     * @throws WP_UnitTest_Factory_Exception When one of the comments could not be created.
      */
     public function create_post_comments($post_id, $count = 1, $args = array(), $generation_definitions = \null)
     {
@@ -1961,10 +2235,11 @@ class WP_UnitTest_Factory_For_Comment extends \WP_UnitTest_Factory_For_Thing
      * Retrieves a comment by a given ID.
      *
      * @since UT (3.7.0)
+     * @since 7.2.0 Throws an exception instead of returning null when the object cannot be retrieved.
      *
      * @param int $comment_id ID of the comment to retrieve.
-     *
-     * @return WP_Comment|null WP_Comment object on success, null on failure.
+     * @return WP_Comment The comment object.
+     * @throws WP_UnitTest_Factory_Exception When the comment could not be retrieved.
      */
     public function get_object_by_id($comment_id)
     {
@@ -1973,12 +2248,10 @@ class WP_UnitTest_Factory_For_Comment extends \WP_UnitTest_Factory_For_Thing
 /**
  * Unit test factory for networks.
  *
- * Note: The below @method notations are defined solely for the benefit of IDEs,
- * as a way to indicate expected return values from the given factory methods.
+ * Note: The below @method notation is defined solely for the benefit of IDEs,
+ * as a way to indicate the expected return value from the given factory method.
  *
- * @method int|WP_Error        create( $args = array(), $generation_definitions = null )
- * @method WP_Network|WP_Error create_and_get( $args = array(), $generation_definitions = null )
- * @method (int|WP_Error)[]    create_many( $count, $args = array(), $generation_definitions = null )
+ * @method WP_Network create_and_get( $args = array(), $generation_definitions = null )
  */
 class WP_UnitTest_Factory_For_Network extends \WP_UnitTest_Factory_For_Thing
 {
@@ -1990,21 +2263,31 @@ class WP_UnitTest_Factory_For_Network extends \WP_UnitTest_Factory_For_Thing
      *
      * @since 3.9.0
      * @since 6.2.0 Returns a WP_Error object on failure.
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param array $args Arguments for the network object.
-     *
-     * @return int|WP_Error The network ID on success, WP_Error object on failure.
+     * @param array<string, mixed> $args Arguments for the network object.
+     * @return positive-int The network ID.
+     * @throws WP_UnitTest_Factory_Exception When the network could not be created.
      */
     public function create_object($args)
     {
     }
     /**
-     * Updates a network object. Not implemented.
+     * Updates a network object.
+     *
+     * Not implemented. This throws rather than doing nothing so that an after-create
+     * callback, whose result create() feeds through here, cannot look as though it was
+     * applied when nothing was written.
+     *
+     * @todo Implement via a direct update of the site table, so that after-create callbacks work with this factory.
      *
      * @since 3.9.0
+     * @since 7.2.0 Throws an exception instead of silently doing nothing.
      *
-     * @param int   $network_id ID of the network to update.
-     * @param array $fields  The fields to update.
+     * @param int                  $network_id ID of the network to update.
+     * @param array<string, mixed> $fields     The fields to update.
+     * @return never
+     * @throws WP_UnitTest_Factory_Exception Always, since updating a network is not supported.
      */
     public function update_object($network_id, $fields)
     {
@@ -2013,10 +2296,11 @@ class WP_UnitTest_Factory_For_Network extends \WP_UnitTest_Factory_For_Thing
      * Retrieves a network by a given ID.
      *
      * @since 3.9.0
+     * @since 7.2.0 Throws an exception instead of returning null when the object cannot be retrieved.
      *
      * @param int $network_id ID of the network to retrieve.
-     *
-     * @return WP_Network|null The network object on success, null on failure.
+     * @return WP_Network The network object.
+     * @throws WP_UnitTest_Factory_Exception When the network could not be retrieved.
      */
     public function get_object_by_id($network_id)
     {
@@ -2024,28 +2308,26 @@ class WP_UnitTest_Factory_For_Network extends \WP_UnitTest_Factory_For_Thing
 }
 /**
  * Unit test factory for terms.
- *
- * Note: The below @method notations are defined solely for the benefit of IDEs,
- * as a way to indicate expected return values from the given factory methods.
- *
- * @method int|WP_Error          create( $args = array(), $generation_definitions = null )
- * @method WP_Term|WP_Error|null create_and_get( $args = array(), $generation_definitions = null )
- * @method (int|WP_Error)[]      create_many( $count, $args = array(), $generation_definitions = null )
  */
 class WP_UnitTest_Factory_For_Term extends \WP_UnitTest_Factory_For_Thing
 {
     const DEFAULT_TAXONOMY = 'post_tag';
-    public function __construct($factory = \null, $taxonomy = \null)
+    /**
+     * @param object|null           $factory  Optional. Global factory that can be used to create other objects on the system. Default null.
+     * @param non-falsy-string|null $taxonomy Optional. The taxonomy to create terms in. Default self::DEFAULT_TAXONOMY.
+     */
+    public function __construct($factory = \null, ?string $taxonomy = \null)
     {
     }
     /**
      * Creates a term object.
      *
      * @since UT (3.7.0)
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param array $args Array of arguments for inserting a term.
-     *
-     * @return int|WP_Error The term ID on success, WP_Error object on failure.
+     * @param array<string, mixed> $args Array of arguments for inserting a term.
+     * @return positive-int The term ID.
+     * @throws WP_UnitTest_Factory_Exception When the term could not be created.
      */
     public function create_object($args)
     {
@@ -2055,11 +2337,12 @@ class WP_UnitTest_Factory_For_Term extends \WP_UnitTest_Factory_For_Thing
      *
      * @since UT (3.7.0)
      * @since 6.2.0 Returns a WP_Error object on failure.
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param int|object $term   The term to update.
-     * @param array      $fields Array of arguments for updating a term.
-     *
-     * @return int|WP_Error The term ID on success, WP_Error object on failure.
+     * @param int|WP_Term          $term   The term to update.
+     * @param array<string, mixed> $fields Array of arguments for updating a term.
+     * @return positive-int The term ID.
+     * @throws WP_UnitTest_Factory_Exception When the term could not be updated.
      */
     public function update_object($term, $fields)
     {
@@ -2087,11 +2370,12 @@ class WP_UnitTest_Factory_For_Term extends \WP_UnitTest_Factory_For_Thing
      * Create a term and returns it as an object.
      *
      * @since 4.3.0
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param array $args                   Array or string of arguments for inserting a term.
-     * @param null  $generation_definitions The default values.
-     *
-     * @return WP_Term|WP_Error|null WP_Term on success. WP_Error if taxonomy does not exist. Null for miscellaneous failure.
+     * @param array<string, mixed>      $args                   Array of arguments for inserting a term.
+     * @param array<string, mixed>|null $generation_definitions The default values.
+     * @return WP_Term Term object.
+     * @throws WP_UnitTest_Factory_Exception When the term could not be created or retrieved.
      */
     public function create_and_get($args = array(), $generation_definitions = \null)
     {
@@ -2100,10 +2384,11 @@ class WP_UnitTest_Factory_For_Term extends \WP_UnitTest_Factory_For_Thing
      * Retrieves the term by a given ID.
      *
      * @since UT (3.7.0)
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object or null when the term cannot be retrieved.
      *
      * @param int $term_id ID of the term to retrieve.
-     *
-     * @return WP_Term|WP_Error|null WP_Term on success. WP_Error if taxonomy does not exist. Null for miscellaneous failure.
+     * @return WP_Term The term object.
+     * @throws WP_UnitTest_Factory_Exception When the term could not be retrieved.
      */
     public function get_object_by_id($term_id)
     {
@@ -2112,12 +2397,10 @@ class WP_UnitTest_Factory_For_Term extends \WP_UnitTest_Factory_For_Thing
 /**
  * Unit test factory for users.
  *
- * Note: The below @method notations are defined solely for the benefit of IDEs,
- * as a way to indicate expected return values from the given factory methods.
+ * Note: The below @method notation is defined solely for the benefit of IDEs,
+ * as a way to indicate the expected return value from the given factory method.
  *
- * @method int|WP_Error     create( $args = array(), $generation_definitions = null )
- * @method WP_User|WP_Error create_and_get( $args = array(), $generation_definitions = null )
- * @method (int|WP_Error)[] create_many( $count, $args = array(), $generation_definitions = null )
+ * @method WP_User create_and_get( $args = array(), $generation_definitions = null )
  */
 class WP_UnitTest_Factory_For_User extends \WP_UnitTest_Factory_For_Thing
 {
@@ -2128,10 +2411,11 @@ class WP_UnitTest_Factory_For_User extends \WP_UnitTest_Factory_For_Thing
      * Inserts an user.
      *
      * @since UT (3.7.0)
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param array $args The user data to insert.
-     *
-     * @return int|WP_Error The user ID on success, WP_Error object on failure.
+     * @param array<string, mixed> $args The user data to insert.
+     * @return positive-int The user ID.
+     * @throws WP_UnitTest_Factory_Exception When the user could not be created.
      */
     public function create_object($args)
     {
@@ -2140,11 +2424,12 @@ class WP_UnitTest_Factory_For_User extends \WP_UnitTest_Factory_For_Thing
      * Updates the user data.
      *
      * @since UT (3.7.0)
+     * @since 7.2.0 Throws an exception instead of returning a WP_Error object on failure.
      *
-     * @param int   $user_id ID of the user to update.
-     * @param array $fields  The user data to update.
-     *
-     * @return int|WP_Error The user ID on success, WP_Error object on failure.
+     * @param int                  $user_id ID of the user to update.
+     * @param array<string, mixed> $fields  The user data to update.
+     * @return positive-int The user ID.
+     * @throws WP_UnitTest_Factory_Exception When the user could not be updated.
      */
     public function update_object($user_id, $fields)
     {
@@ -2155,7 +2440,6 @@ class WP_UnitTest_Factory_For_User extends \WP_UnitTest_Factory_For_Thing
      * @since UT (3.7.0)
      *
      * @param int $user_id ID of the user ID to retrieve.
-     *
      * @return WP_User The user object.
      */
     public function get_object_by_id($user_id)
@@ -2239,7 +2523,7 @@ class WP_UnitTest_Generator_Sequence
     public static $incr = -1;
     public $next;
     public $template_string;
-    public function __construct($template_string = '%s', $start = \null)
+    public function __construct($template_string = '%s')
     {
     }
     public function next()
@@ -2471,6 +2755,7 @@ class MockPHPMailer extends \WP_PHPMailer
 }
 class Spy_REST_Server extends \WP_REST_Server
 {
+    /** @var array<string, string> */
     public $sent_headers = array();
     public $sent_body = '';
     public $last_request = \null;
@@ -2580,7 +2865,7 @@ abstract class WP_Ajax_UnitTestCase extends \WP_UnitTestCase
      *
      * @var array
      */
-    protected static $_core_actions_get = array('fetch-list', 'ajax-tag-search', 'wp-compression-test', 'imgedit-preview', 'oembed-cache', 'autocomplete-user', 'dashboard-widgets', 'logged-in');
+    protected static $_core_actions_get = array('fetch-list', 'ajax-tag-search', 'imgedit-preview', 'oembed-cache', 'autocomplete-user', 'dashboard-widgets', 'logged-in');
     /**
      * Saved error reporting level.
      *
@@ -2592,8 +2877,14 @@ abstract class WP_Ajax_UnitTestCase extends \WP_UnitTestCase
      *
      * @var array
      */
-    protected static $_core_actions_post = array('oembed_cache', 'image-editor', 'delete-comment', 'delete-tag', 'delete-link', 'delete-meta', 'delete-post', 'trash-post', 'untrash-post', 'delete-page', 'dim-comment', 'add-link-category', 'add-tag', 'get-tagcloud', 'get-comments', 'replyto-comment', 'edit-comment', 'add-menu-item', 'add-meta', 'add-user', 'closed-postboxes', 'hidden-columns', 'update-welcome-panel', 'menu-get-metabox', 'wp-link-ajax', 'menu-locations-save', 'menu-quick-search', 'meta-box-order', 'get-permalink', 'sample-permalink', 'inline-save', 'inline-save-tax', 'find_posts', 'widgets-order', 'save-widget', 'set-post-thumbnail', 'date_format', 'time_format', 'wp-fullscreen-save-post', 'wp-remove-post-lock', 'dismiss-wp-pointer', 'send-attachment-to-editor', 'heartbeat', 'nopriv_heartbeat', 'get-revision-diffs', 'save-user-color-scheme', 'update-widget', 'query-themes', 'parse-embed', 'set-attachment-thumbnail', 'parse-media-shortcode', 'destroy-sessions', 'install-plugin', 'update-plugin', 'press-this-save-post', 'press-this-add-category', 'crop-image', 'generate-password', 'save-wporg-username', 'delete-plugin', 'search-plugins', 'search-install-plugins', 'activate-plugin', 'update-theme', 'delete-theme', 'install-theme', 'get-post-thumbnail-html', 'wp-privacy-export-personal-data', 'wp-privacy-erase-personal-data');
+    protected static $_core_actions_post = array('oembed_cache', 'image-editor', 'delete-comment', 'delete-tag', 'delete-link', 'delete-meta', 'delete-post', 'trash-post', 'untrash-post', 'delete-page', 'dim-comment', 'add-link-category', 'add-tag', 'get-tagcloud', 'get-comments', 'replyto-comment', 'edit-comment', 'add-menu-item', 'add-meta', 'add-user', 'closed-postboxes', 'hidden-columns', 'meta-box-reordering', 'update-welcome-panel', 'menu-get-metabox', 'wp-link-ajax', 'menu-locations-save', 'menu-quick-search', 'meta-box-order', 'get-permalink', 'sample-permalink', 'inline-save', 'inline-save-tax', 'find_posts', 'widgets-order', 'save-widget', 'set-post-thumbnail', 'date_format', 'time_format', 'wp-fullscreen-save-post', 'wp-remove-post-lock', 'dismiss-wp-pointer', 'send-attachment-to-editor', 'heartbeat', 'nopriv_heartbeat', 'get-revision-diffs', 'save-user-color-scheme', 'update-widget', 'query-themes', 'parse-embed', 'set-attachment-thumbnail', 'parse-media-shortcode', 'destroy-sessions', 'install-plugin', 'update-plugin', 'press-this-save-post', 'press-this-add-category', 'crop-image', 'generate-password', 'save-wporg-username', 'delete-plugin', 'search-plugins', 'search-install-plugins', 'activate-plugin', 'update-theme', 'delete-theme', 'install-theme', 'get-post-thumbnail-html', 'wp-privacy-export-personal-data', 'wp-privacy-erase-personal-data');
     public static function set_up_before_class()
+    {
+    }
+    /**
+     * Registers the core Ajax actions.
+     */
+    protected static function register_core_actions()
     {
     }
     /**
@@ -2621,7 +2912,7 @@ abstract class WP_Ajax_UnitTestCase extends \WP_UnitTestCase
     /**
      * Returns our callback handler
      *
-     * @return callback
+     * @return callable
      */
     public function getDieHandler()
     {
@@ -2673,6 +2964,19 @@ abstract class WP_Ajax_UnitTestCase extends \WP_UnitTestCase
      * @param string $action The action to handle.
      */
     protected function _handleAjax($action)
+    {
+    }
+    /**
+     * Dispatches an Ajax action and returns its response.
+     *
+     * Fails the test if the handler returns without calling wp_die().
+     *
+     * @since 7.2.0
+     *
+     * @param string $action The action to handle.
+     * @return string The output if any was sent, otherwise the wp_die() message.
+     */
+    protected function get_ajax_response($action)
     {
     }
 }
@@ -2735,8 +3039,8 @@ abstract class WP_Canonical_UnitTestCase extends \WP_UnitTestCase
      *
      * @param string $test_url Should be relative to the site "front", ie /category/uncategorized/
      *                         as opposed to http://example.com/category/uncategorized/
-     * @return $can_url Returns the original $test_url if no canonical can be generated, otherwise returns
-     *                  the fully-qualified URL as generated by redirect_canonical().
+     * @return string Returns the original $test_url if no canonical can be generated, otherwise returns
+     *                the fully-qualified URL as generated by redirect_canonical().
      */
     public function get_canonical($test_url)
     {
@@ -3439,71 +3743,6 @@ trait WP_AI_Client_Test_Abilities_Trait
     {
     }
 }
-/**
- * A simple manually-instrumented profiler for WordPress.
- *
- * This records basic execution time, and a summary of the actions and SQL queries run within each block.
- *
- * start() and stop() must be called in pairs, for example:
- *
- *     function something_to_profile() {
- *         wppf_start( __FUNCTION__ );
- *         do_stuff();
- *         wppf_stop();
- *     }
- *
- * Multiple profile blocks are permitted, and they may be nested.
- */
-class WPProfiler
-{
-    public $stack;
-    public $profile;
-    /**
-     * PHP5 constructor.
-     */
-    public function __construct()
-    {
-    }
-    public function start($name)
-    {
-    }
-    public function stop()
-    {
-    }
-    public function microtime($since = 0.0)
-    {
-    }
-    public function log_filter($tag)
-    {
-    }
-    public function log_action($tag)
-    {
-    }
-    public function _current_action()
-    {
-    }
-    public function results()
-    {
-    }
-    public function _query_summary($queries, &$out)
-    {
-    }
-    public function _query_count($queries)
-    {
-    }
-    public function _dirty_objects_count($dirty_objects)
-    {
-    }
-    public function array_add($a, $b)
-    {
-    }
-    public function array_sub($a, $b)
-    {
-    }
-    public function print_summary()
-    {
-    }
-}
 function wp_tests_options($value)
 {
 }
@@ -3541,7 +3780,7 @@ function wp_tests_options($value)
  *         style="margin-top:50px;margin-bottom:50px;"
  *
  *
- * @see https://github.com/web-platform-tests/wpt/blob/master/html/syntax/parsing/resources/README.md
+ * @link https://github.com/web-platform-tests/wpt/blob/master/html/syntax/parsing/resources/README.md
  *
  * @since 6.9.0
  *
@@ -3557,7 +3796,7 @@ function build_visual_html_tree(string $html, ?string $fragment_context): string
 /**
  * Retrieves PHPUnit runner version.
  *
- * @return double The version number.
+ * @return string|int The version number, or 0 if PHPUnit is not loaded.
  */
 function tests_get_phpunit_version()
 {
@@ -3601,13 +3840,15 @@ function tests_add_filter($hook_name, $callback, $priority = 10, $accepted_args 
  *                                         or may not exist.
  * @param int                   $priority  Unused. The order in which the functions
  *                                         associated with a particular action are executed.
- * @return string Unique function ID for usage as array key.
+ * @return string|null Unique function ID for usage as array key, or null if it couldn't be determined.
  */
 function _test_filter_build_unique_id($hook_name, $callback, $priority)
 {
 }
 /**
- * Deletes all data from the database.
+ * Deletes all data from the database, except:
+ * - The default category.
+ * - The default user.
  */
 function _delete_all_data()
 {
@@ -3718,6 +3959,16 @@ function _upload_dir_no_subdir($uploads)
  * @return array The altered array.
  */
 function _upload_dir_https($uploads)
+{
+}
+/**
+ * Builds the upload base URL used throughout the test suite.
+ *
+ * @param string $path   Path/filename to append after the uploads URL. No leading slash needed.
+ * @param string $scheme URL scheme, 'http' or 'https'.
+ * @return string The upload URL.
+ */
+function _upload_get_url($path = '', $scheme = 'http')
 {
 }
 /**
@@ -3889,7 +4140,11 @@ function dmp_filter($a)
 function get_echo(callable $callback, array $args = array()): string
 {
 }
-// Recursively generate some quick assertEquals() tests based on an array.
+/*
+ * Recursively generate some quick assertEquals() tests based on an array.
+ * Keep assertEquals() in the generated output: this helper is scaffolding for
+ * exploratory fixtures and is not used by the active test suite.
+ */
 function gen_tests_array($name, $expected_data)
 {
 }
@@ -3940,17 +4195,5 @@ function benchmark_pcre_backtracking($pattern, $subject, $strategy)
 {
 }
 function test_rest_expand_compact_links($links)
-{
-}
-function wppf_start($name)
-{
-}
-function wppf_stop()
-{
-}
-function wppf_results()
-{
-}
-function wppf_print_summary()
 {
 }
