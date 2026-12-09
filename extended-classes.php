@@ -42,3 +42,14 @@ namespace WordPress\AiClient\Providers\Contracts {
     interface ModelMetadataDirectoryInterface {}
     interface ProviderAvailabilityInterface {}
 }
+
+// Needed since WordPress 7.2.
+namespace Yoast\PHPUnitPolyfills\TestListeners {
+
+    trait TestListenerDefaultImplementation {}
+}
+
+namespace WpOrg\Requests {
+
+    interface Transport {}
+}
